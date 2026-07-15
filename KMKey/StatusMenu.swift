@@ -18,6 +18,13 @@ final class StatusMenuController: NSObject {
             name: .kmKeyModeDidChange,
             object: nil
         )
+
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(openMenuForAutomation),
+            name: Notification.Name("com.kataro92.KMKey.showMenu"),
+            object: nil
+        )
     }
 
     private func configureStatusItem() {
@@ -29,6 +36,16 @@ final class StatusMenuController: NSObject {
 
         toggleItem.target = self
         menu.addItem(toggleItem)
+
+        menu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(openSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        menu.addItem(settingsItem)
 
         menu.addItem(.separator())
 
@@ -59,6 +76,12 @@ final class StatusMenuController: NSObject {
         refreshAppearance()
     }
 
+    @objc private func openSettings() {
+        Task { @MainActor in
+            SettingsWindowController.shared.show()
+        }
+    }
+
     @objc private func quit() {
         TelexEventTap.shared.stop()
         NSApp.terminate(nil)
@@ -67,7 +90,12 @@ final class StatusMenuController: NSObject {
     @objc private func refreshAppearance() {
         let isVietnamese = InputModeController.isVietnamese
         statusItem.button?.title = isVietnamese ? "VI" : "EN"
-        // Show the mode you can switch to.
         toggleItem.title = isVietnamese ? "🇺🇸 English" : "🇻🇳 Vietnamese"
+    }
+
+    @objc private func openMenuForAutomation() {
+        DispatchQueue.main.async {
+            self.statusItem.button?.performClick(nil)
+        }
     }
 }

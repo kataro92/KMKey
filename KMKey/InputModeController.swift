@@ -74,6 +74,11 @@ enum InputModeController {
                 currentMode = .english
             case "TOGGLE":
                 toggle()
+            case "SETTINGS":
+                KMKeyLog.info("automation showSettings")
+                Task { @MainActor in
+                    SettingsWindowController.shared.show()
+                }
             default:
                 KMKeyLog.warn("automation setMode ignored raw=\(raw)")
             }

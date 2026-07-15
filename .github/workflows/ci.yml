@@ -9,8 +9,10 @@ on:
 jobs:
   test:
     name: Telex engine tests
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Show Swift version
+        run: swift --version
       - name: Run KMKeyEngine tests
         run: swift test --package-path KMKeyEngine

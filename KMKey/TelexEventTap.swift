@@ -19,7 +19,11 @@ final class TelexEventTap: @unchecked Sendable {
     /// Injected keyDowns not yet seen by our tap. User keys must wait while this is > 0.
     private var outstandingInjects = 0
     /// Keys typed while a replace/inject is still in flight.
-    private var pendingCharacters: [Character] = []
+    private var pendingKeys: [(character: Character, capitalize: Bool)] = []
+    /// Capitalize the first letter of the current syllable (Shift on first key).
+    private var capitalizeSyllable = false
+    /// Entire syllable uppercase while Shift is held for following letters.
+    private var allCapsSyllable = false
 
     private var controlShiftWasDown = false
 
@@ -70,7 +74,9 @@ final class TelexEventTap: @unchecked Sendable {
         resetComposition()
         controlShiftWasDown = false
         outstandingInjects = 0
-        pendingCharacters.removeAll()
+        pendingKeys.removeAll()
+        capitalizeSyllable = false
+        allCapsSyllable = false
     }
 
     @discardableResult
@@ -112,7 +118,7 @@ final class TelexEventTap: @unchecked Sendable {
         // Navigation / system keys: never block. Clear composition tracking only.
         if isPassthroughKeyCode(keyCode) {
             clearCompositionTrackingOnly()
-            pendingCharacters.removeAll()
+            pendingKeys.removeAll()
             return event
         }
 
@@ -135,17 +141,17 @@ final class TelexEventTap: @unchecked Sendable {
 
         guard InputModeController.isVietnamese else { return event }
 
-        // Cmd/Ctrl shortcuts
+        // Cmd/Ctrl shortcuts — Shift alone must NOT bypass Telex (uppercase typing).
         if flags.contains(.maskCommand) || flags.contains(.maskControl) {
             clearCompositionTrackingOnly()
-            pendingCharacters.removeAll()
+            pendingKeys.removeAll()
             return event
         }
 
-        guard let character = character(from: event, keyCode: keyCode, flags: flags),
-              isPrintableTelexInput(character) else {
+        guard let resolved = resolvedTelexKey(from: event, keyCode: keyCode, flags: flags),
+              isPrintableTelexInput(resolved.character) else {
             clearCompositionTrackingOnly()
-            pendingCharacters.removeAll()
+            pendingKeys.removeAll()
             return event
         }
 
@@ -156,12 +162,16 @@ final class TelexEventTap: @unchecked Sendable {
         }
 
         // User typed while backspaces/text are still being delivered — queue it.
-        if outstandingInjects > 0 || !pendingCharacters.isEmpty {
-            pendingCharacters.append(character)
+        if outstandingInjects > 0 || !pendingKeys.isEmpty {
+            pendingKeys.append(resolved)
             return nil
         }
 
-        return process(character: character, originalEvent: event)
+        return process(
+            character: resolved.character,
+            capitalize: resolved.capitalize,
+            originalEvent: event
+        )
     }
 
     private func noteInjectDelivered() {
@@ -177,15 +187,18 @@ final class TelexEventTap: @unchecked Sendable {
     private func flushPending() {
         while true {
             stateLock.lock()
-            guard outstandingInjects == 0, !pendingCharacters.isEmpty else {
+            guard outstandingInjects == 0, !pendingKeys.isEmpty else {
                 stateLock.unlock()
                 return
             }
-            let character = pendingCharacters.removeFirst()
+            let next = pendingKeys.removeFirst()
             stateLock.unlock()
 
-            // No original CGEvent for queued keys — always synthesize.
-            _ = process(character: character, originalEvent: nil)
+            _ = process(
+                character: next.character,
+                capitalize: next.capitalize,
+                originalEvent: nil
+            )
 
             stateLock.lock()
             let blocked = outstandingInjects > 0
@@ -258,18 +271,27 @@ final class TelexEventTap: @unchecked Sendable {
 
         switch engine.handleBackspace() {
         case .composing(let display):
-            if display.count + 1 == lastDisplay.count, lastDisplay.hasPrefix(display) {
-                postBackspaces(1)
-                lastComposedLength = display.count
-                lastDisplay = display
+            if display.isEmpty {
+                capitalizeSyllable = false
+                allCapsSyllable = false
+                replaceComposition(with: "")
                 return nil
             }
-            replaceComposition(with: display)
+            let shown = applySyllableCase(display)
+            if shown.count + 1 == lastDisplay.count, lastDisplay.hasPrefix(shown) {
+                postBackspaces(1)
+                lastComposedLength = shown.count
+                lastDisplay = shown
+                return nil
+            }
+            replaceComposition(with: shown)
             return nil
         case .noop:
             if lastComposedLength > 0 {
                 deletePostedComposition()
                 lastDisplay = ""
+                capitalizeSyllable = false
+                allCapsSyllable = false
                 return nil
             }
             return event
@@ -281,7 +303,11 @@ final class TelexEventTap: @unchecked Sendable {
     /// - Parameter originalEvent: unused for letter output — Chrome (omnibox) mishandles
     ///   mixing real keystrokes with synthetic backspaces (e.g. `los` → `lló`). All VI
     ///   text is synthesized so deletes and inserts share one event source.
-    private func process(character: Character, originalEvent: CGEvent?) -> CGEvent? {
+    private func process(
+        character: Character,
+        capitalize: Bool,
+        originalEvent: CGEvent?
+    ) -> CGEvent? {
         stateLock.lock()
         defer { stateLock.unlock() }
 
@@ -289,43 +315,71 @@ final class TelexEventTap: @unchecked Sendable {
             engine.reset()
             lastComposedLength = 0
             lastDisplay = ""
+            capitalizeSyllable = false
+            allCapsSyllable = false
             return originalEvent
+        }
+
+        if character.isLetter {
+            if engine.isEmpty {
+                capitalizeSyllable = capitalize
+                allCapsSyllable = capitalize
+            } else if capitalize {
+                // Still holding Shift → uppercase the whole syllable.
+                allCapsSyllable = true
+            } else {
+                // Shift released → keep title case only (first letter).
+                allCapsSyllable = false
+            }
         }
 
         switch engine.handle(character: character) {
         case .composing(let display):
-            if isSimpleAppend(display) {
-                if let added = display.last {
+            let shown = applySyllableCase(display)
+            if isSimpleAppend(shown) {
+                if let added = shown.last {
                     postText(String(added))
                 }
-                lastComposedLength = display.count
-                lastDisplay = display
+                lastComposedLength = shown.count
+                lastDisplay = shown
                 return nil
             }
-            replaceComposition(with: display)
+            replaceComposition(with: shown)
             return nil
 
         case .commit(let text):
-            if text.hasPrefix(lastDisplay), text.count == lastDisplay.count + 1,
-               let boundary = text.last {
+            let shown = applySyllableCase(text)
+            capitalizeSyllable = false
+            allCapsSyllable = false
+            if shown.hasPrefix(lastDisplay), shown.count == lastDisplay.count + 1,
+               let boundary = shown.last {
                 postText(String(boundary))
                 lastComposedLength = 0
                 lastDisplay = ""
                 return nil
             }
-            replaceComposition(with: text)
+            replaceComposition(with: shown)
             lastComposedLength = 0
             lastDisplay = ""
             return nil
 
         case .passThrough:
             clearCompositionTrackingOnlyUnlocked()
-            postText(String(character))
+            let out = capitalize ? String(character).uppercased() : String(character)
+            postText(out)
             return nil
 
         case .noop:
             return nil
         }
+    }
+
+    private func applySyllableCase(_ text: String) -> String {
+        if allCapsSyllable {
+            return text.uppercased()
+        }
+        guard capitalizeSyllable, let first = text.first else { return text }
+        return String(first).uppercased() + text.dropFirst()
     }
 
     private func isSimpleAppend(_ display: String) -> Bool {
@@ -373,6 +427,8 @@ final class TelexEventTap: @unchecked Sendable {
         engine.reset()
         lastComposedLength = 0
         lastDisplay = ""
+        capitalizeSyllable = false
+        allCapsSyllable = false
     }
 
     private func resetComposition() {
@@ -380,6 +436,8 @@ final class TelexEventTap: @unchecked Sendable {
         engine.reset()
         lastComposedLength = 0
         lastDisplay = ""
+        capitalizeSyllable = false
+        allCapsSyllable = false
         stateLock.unlock()
     }
 
@@ -424,14 +482,39 @@ final class TelexEventTap: @unchecked Sendable {
         }
     }
 
-    private func character(from event: CGEvent, keyCode: Int64, flags: CGEventFlags) -> Character? {
+    /// Resolve letter for Telex (always lowercase) plus whether the syllable should start capital.
+    private func resolvedTelexKey(
+        from event: CGEvent,
+        keyCode: Int64,
+        flags: CGEventFlags
+    ) -> (character: Character, capitalize: Bool)? {
+        let shift = flags.contains(.maskShift)
+        let caps = flags.contains(.maskAlphaShift)
+        let wantUpper = shift != caps
+
         if let chars = event.unicodeString, let first = chars.first {
             if first.isLetter {
-                return Character(String(first).lowercased())
+                return (Character(String(first).lowercased()), wantUpper || first.isUppercase)
             }
-            return first
+            return (first, false)
         }
+
+        // Fallback: some Shift keyDowns arrive without unicode at the tap head.
+        if let letter = letterFromKeyCode(keyCode) {
+            return (letter, wantUpper)
+        }
+
         return nil
+    }
+
+    private func letterFromKeyCode(_ keyCode: Int64) -> Character? {
+        let map: [Int64: Character] = [
+            0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v",
+            11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t",
+            31: "o", 32: "u", 34: "i", 35: "p", 37: "l", 38: "j", 40: "k",
+            45: "n", 46: "m",
+        ]
+        return map[keyCode]
     }
 }
 

@@ -2,7 +2,7 @@
 
 Shipping KMKey beyond “works on my Mac” means **Developer ID signing + Apple notarization**. Without that, Gatekeeper blocks downloads for most users.
 
-## Current state (v1.0.0)
+## Current state (v1.0.1)
 
 | Item | Status |
 |------|--------|

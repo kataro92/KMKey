@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1 — 2026-07-15
+
+### Features
+- **Settings** window (`⌘ ,`) with Start at login (`SMAppService`) and About
+- Shift-aware Telex casing (all-caps vs title case)
+- App icon and README screenshots
+
+### Fixes
+- More reliable composition with Shift held
+- About credit: Developed by Phạm Huy Đức
+
 ## 1.0.0 — 2026-07-15
 
 First public release.

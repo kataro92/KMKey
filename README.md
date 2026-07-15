@@ -2,20 +2,29 @@
 
 Simple Vietnamese **Telex** keyboard for macOS. A lightweight alternative to KVKey / Unikey with instant **Control+Shift** EN ↔ VI switching.
 
-Created by **Phạm Huy Đức** ([@kataro92](https://github.com/kataro92)).
+Developed by **Phạm Huy Đức** ([@kataro92](https://github.com/kataro92)).
 
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
+![Version](https://img.shields.io/badge/version-1.0.1-informational)
 ![Telex](https://img.shields.io/badge/input-Telex-orange)
+
+<p align="center">
+  <img src="docs/screenshots/menu.png" alt="KMKey menu bar — Vietnamese, Settings, Quit" width="420" />
+  &nbsp;
+  <img src="docs/screenshots/settings.png" alt="KMKey Settings — Start at login and About" width="360" />
+</p>
 
 ## Features
 
 - **Telex only** — `as` → á, `dd` → đ, `tieengs` → tiếng, `coongj` → cộng
 - **Control+Shift** toggles English ↔ Vietnamese (no slow input-source cycling)
 - Menu bar indicator (`EN` / `VI`) with **🇻🇳 Vietnamese** / **🇺🇸 English** toggle
+- **Settings** (`⌘ ,`) — start KMKey at login, About, and GitHub link
 - Free tone marking — `vaix` and `vaxi` both → vãi
 - Correct diphthong tone placement — `vaix` → vãi (not vaĩ)
 - Undo transforms for fast English in VI mode — `ooo` → oo, `nuww` → nuw, `loss` → los
+- Shift-aware casing — hold Shift for all-caps syllables (`TIẾNG`); Shift on the first letter for title case (`Tiếng`)
 - Works in Chrome omnibox, browsers, terminals, and most apps (Accessibility event tap)
 
 ## Requirements
@@ -25,7 +34,7 @@ Created by **Phạm Huy Đức** ([@kataro92](https://github.com/kataro92)).
 
 ## Install (release ZIP)
 
-1. Download **KMKey-x.y.z-macos.zip** from [Releases](https://github.com/kataro92/KMKey/releases)
+1. Download **KMKey-1.0.1-macos.zip** from [Releases](https://github.com/kataro92/KMKey/releases)
 2. Unzip and move **KMKey.app** to `/Applications`
 3. Open it (first time: right-click → **Open** if Gatekeeper warns)
 4. Allow **Accessibility** when prompted  
@@ -64,13 +73,14 @@ Space and punctuation commit the current syllable.
 
 - Title: `EN` or `VI`
 - Toggle: **🇻🇳 Vietnamese** / **🇺🇸 English**
-- **Quit**
+- **Settings…** (`⌘ ,`) — launch at login + About
+- **Quit** (`⌘ Q`)
 
 ## Build a release package
 
 ```bash
-./scripts/release.sh          # → dist/KMKey-1.0.0-macos.zip
-./scripts/release.sh 1.0.1    # custom version
+./scripts/release.sh          # → dist/KMKey-1.0.1-macos.zip
+./scripts/release.sh 1.0.2    # custom version
 ```
 
 For a **Gatekeeper-friendly production build** (Developer ID + notarization), see [docs/PRODUCTION.md](docs/PRODUCTION.md).
@@ -95,6 +105,7 @@ KMKey/
 ├── KMKey/              # Menu bar app (CGEvent Telex + Control+Shift)
 ├── KMKeyInputMethod/   # Optional IMK bundle (embedded; not required for typing)
 ├── KMKeyEngine/        # Pure Swift Telex engine + tests
+├── docs/screenshots/   # README screenshots
 ├── scripts/
 │   ├── install.sh      # Build, sign, install locally
 │   ├── release.sh      # Build distributable ZIP
