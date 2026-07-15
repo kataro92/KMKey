@@ -1,0 +1,80 @@
+name: KMKey
+options:
+  bundleIdPrefix: com.kataro92
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+
+packages:
+  IMKSwift:
+    url: https://github.com/vChewing/IMKSwift
+    from: 26.06.02
+  KMKeyEngine:
+    path: KMKeyEngine
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+
+targets:
+  KMKeyInputMethod:
+    type: application
+    platform: macOS
+    sources:
+      - path: KMKeyInputMethod
+    dependencies:
+      - package: IMKSwift
+      - package: KMKeyEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kataro92.inputmethod.KMKey
+        PRODUCT_NAME: KMKeyInputMethod
+        INFOPLIST_FILE: KMKeyInputMethod/Info.plist
+        CODE_SIGN_ENTITLEMENTS: KMKeyInputMethod/KMKeyInputMethod.entitlements
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: NO
+        WRAPPER_EXTENSION: inputmethod
+        COMBINE_HIDPI_IMAGES: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+          - "@loader_path/../Frameworks"
+    entitlements:
+      path: KMKeyInputMethod/KMKeyInputMethod.entitlements
+
+  KMKey:
+    type: application
+    platform: macOS
+    sources:
+      - path: KMKey
+    dependencies:
+      - package: KMKeyEngine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kataro92.KMKey
+        PRODUCT_NAME: KMKey
+        INFOPLIST_FILE: KMKey/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        COMBINE_HIDPI_IMAGES: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+
+schemes:
+  KMKey:
+    build:
+      targets:
+        KMKey: all
+        KMKeyInputMethod: all
+    run:
+      config: Debug
+      target: KMKey
+  KMKeyInputMethod:
+    build:
+      targets:
+        KMKeyInputMethod: all
+    run:
+      config: Debug
+      target: KMKeyInputMethod
