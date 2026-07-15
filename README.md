@@ -2,6 +2,8 @@
 
 Simple Vietnamese **Telex** keyboard for macOS. A lightweight alternative to KVKey / Unikey with instant **Control+Shift** EN ↔ VI switching.
 
+Created by **Phạm Huy Đức** ([@kataro92](https://github.com/kataro92)).
+
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-blue)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 ![Telex](https://img.shields.io/badge/input-Telex-orange)
@@ -115,4 +117,4 @@ KMKey runs as a menu bar app and uses an **Accessibility CGEvent tap** to compos
 
 ## License
 
-[MIT](LICENSE) © 2026 kataro92
+[MIT](LICENSE) © 2026 Phạm Huy Đức
