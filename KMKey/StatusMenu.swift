@@ -1,5 +1,6 @@
 import Cocoa
 
+@MainActor
 final class StatusMenuController: NSObject {
     private let statusItem: NSStatusItem
     private var hotkeyManager: HotkeyManager?
@@ -77,9 +78,7 @@ final class StatusMenuController: NSObject {
     }
 
     @objc private func openSettings() {
-        Task { @MainActor in
-            SettingsWindowController.shared.show()
-        }
+        SettingsWindowController.shared.show()
     }
 
     @objc private func quit() {
@@ -94,8 +93,6 @@ final class StatusMenuController: NSObject {
     }
 
     @objc private func openMenuForAutomation() {
-        DispatchQueue.main.async {
-            self.statusItem.button?.performClick(nil)
-        }
+        statusItem.button?.performClick(nil)
     }
 }
