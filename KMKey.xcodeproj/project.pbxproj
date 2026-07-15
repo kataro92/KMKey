@@ -15,10 +15,12 @@
 		7E18714787C2BC9ACEDEC221 /* KMKeyEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 172F7FEFC8A8281515453084 /* KMKeyEngine */; };
 		9DDEEC0EA5533DDE42A8AA24 /* KMKeyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */; };
 		A34E68BFC0444E3C1C5D9FBD /* KMKeyInputMethod.app in Resources */ = {isa = PBXBuildFile; fileRef = 786FECB283198BD984CF7082 /* KMKeyInputMethod.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C385B518A7D1174A582FE5E5 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 31E64E03DF1FDDE4608DA85B /* AppIcon.icns */; };
 		C393C938A6AC45BD1155840F /* InputSourceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23BEEA517518A9FA6312F0C /* InputSourceManager.swift */; };
 		D62C55464438EA2A3ECB54AD /* IMKSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 687B7565A5FB631968337C93 /* IMKSwift */; };
 		E867E0A1769A3B337A6B35FB /* StatusMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */; };
 		E8DED6B6E73519D8B5805B65 /* KMKeyInputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A5D4EB696D8B308619189F /* KMKeyInputController.swift */; };
+		EE5CCC1AA0A64BA13F3D8105 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 798794DDF21A9D46AA2C890D /* Assets.xcassets */; };
 		F8B94597230B56E047FA2D7E /* TelexEventTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F852E651DEA539AC691428 /* TelexEventTap.swift */; };
 		FF33B7065ACE8626BD3058B1 /* InputModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AB347BAD03C55E25280755 /* InputModeController.swift */; };
 /* End PBXBuildFile section */
@@ -40,10 +42,12 @@
 		09F852E651DEA539AC691428 /* TelexEventTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelexEventTap.swift; sourceTree = "<group>"; };
 		0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyApp.swift; sourceTree = "<group>"; };
 		13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenu.swift; sourceTree = "<group>"; };
+		31E64E03DF1FDDE4608DA85B /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMethodInstaller.swift; sourceTree = "<group>"; };
 		4902C55876331A3109479429 /* KMKey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KMKey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		63A4C67683D17539CE1FDF21 /* KMKeyInputMethod.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KMKeyInputMethod.entitlements; sourceTree = "<group>"; };
 		786FECB283198BD984CF7082 /* KMKeyInputMethod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KMKeyInputMethod.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		798794DDF21A9D46AA2C890D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		830B4D5C6D3503E045181C0D /* KMKeyEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KMKeyEngine; path = KMKeyEngine; sourceTree = SOURCE_ROOT; };
 		9050BD61289926C04A8CD39C /* KMKeyLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyLog.swift; sourceTree = "<group>"; };
 		93AB347BAD03C55E25280755 /* InputModeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputModeController.swift; sourceTree = "<group>"; };
@@ -86,6 +90,8 @@
 		7F6E0B9F5089B6538B5074E1 /* KMKey */ = {
 			isa = PBXGroup;
 			children = (
+				31E64E03DF1FDDE4608DA85B /* AppIcon.icns */,
+				798794DDF21A9D46AA2C890D /* Assets.xcassets */,
 				E7C749C9254E03D280A4149C /* HotkeyManager.swift */,
 				012333D7D1FEA939B13F57B6 /* Info.plist */,
 				3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */,
@@ -212,6 +218,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C385B518A7D1174A582FE5E5 /* AppIcon.icns in Resources */,
+				EE5CCC1AA0A64BA13F3D8105 /* Assets.xcassets in Resources */,
 				A34E68BFC0444E3C1C5D9FBD /* KMKeyInputMethod.app in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -71,6 +71,8 @@ Space and punctuation commit the current syllable.
 ./scripts/release.sh 1.0.1    # custom version
 ```
 
+For a **Gatekeeper-friendly production build** (Developer ID + notarization), see [docs/PRODUCTION.md](docs/PRODUCTION.md).
+
 ## Development
 
 ```bash
