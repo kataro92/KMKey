@@ -1,45 +1,45 @@
 import Cocoa
 
-@MainActor
 final class StatusMenuController: NSObject {
     private let statusItem: NSStatusItem
     private var hotkeyManager: HotkeyManager?
-    private let modeMenuItem = NSMenuItem(title: "Mode: EN", action: nil, keyEquivalent: "")
+    private let toggleItem = NSMenuItem(title: "", action: #selector(toggleKeyboard), keyEquivalent: "")
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         configureStatusItem()
         registerHotkey()
-        refreshModeLabel()
+        refreshAppearance()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refreshAppearance),
+            name: .kmKeyModeDidChange,
+            object: nil
+        )
     }
 
     private func configureStatusItem() {
         guard let button = statusItem.button else { return }
-        button.title = "KMKey"
+        button.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
         button.toolTip = "KMKey Vietnamese Telex (Control+Shift to toggle)"
 
         let menu = NSMenu()
-        modeMenuItem.isEnabled = false
-        menu.addItem(modeMenuItem)
+
+        toggleItem.target = self
+        menu.addItem(toggleItem)
+
         menu.addItem(.separator())
-        menu.addItem(
-            withTitle: "Toggle EN / VI (Control+Shift)",
-            action: #selector(toggleKeyboard),
-            keyEquivalent: ""
-        )
-        menu.addItem(
-            withTitle: "Open Keyboard Settings…",
-            action: #selector(openKeyboardSettings),
-            keyEquivalent: ""
-        )
-        menu.addItem(.separator())
-        menu.addItem(
-            withTitle: "Quit KMKey",
+
+        let quitItem = NSMenuItem(
+            title: "Quit",
             action: #selector(quit),
             keyEquivalent: "q"
         )
-        menu.items.dropFirst().forEach { $0.target = self }
+        quitItem.target = self
+        menu.addItem(quitItem)
+
         statusItem.menu = menu
     }
 
@@ -55,21 +55,19 @@ final class StatusMenuController: NSObject {
     }
 
     @objc private func toggleKeyboard() {
-        InputSourceManager.toggleKeyboard()
-        refreshModeLabel()
-    }
-
-    @objc private func openKeyboardSettings() {
-        InputSourceManager.openKeyboardSettings()
+        InputModeController.toggle()
+        refreshAppearance()
     }
 
     @objc private func quit() {
+        TelexEventTap.shared.stop()
         NSApp.terminate(nil)
     }
 
-    private func refreshModeLabel() {
-        let mode = InputSourceManager.isKMKeyActive ? "VI" : "EN"
-        modeMenuItem.title = "Mode: \(mode)"
-        statusItem.button?.title = "KMKey \(mode)"
+    @objc private func refreshAppearance() {
+        let isVietnamese = InputModeController.isVietnamese
+        statusItem.button?.title = isVietnamese ? "VI" : "EN"
+        // Show the mode you can switch to.
+        toggleItem.title = isVietnamese ? "🇺🇸 English" : "🇻🇳 Vietnamese"
     }
 }

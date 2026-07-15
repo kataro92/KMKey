@@ -1,0 +1,16 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Telex engine tests
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run KMKeyEngine tests
+        run: swift test --package-path KMKeyEngine

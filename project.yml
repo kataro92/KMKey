@@ -16,6 +16,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MACOSX_DEPLOYMENT_TARGET: "13.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
 
 targets:
   KMKeyInputMethod:
@@ -51,6 +53,18 @@ targets:
       - path: KMKey
     dependencies:
       - package: KMKeyEngine
+      - target: KMKeyInputMethod
+    postBuildScripts:
+      - name: Embed KMKey Input Method
+        script: |
+          INPUT_METHOD="${BUILT_PRODUCTS_DIR}/KMKeyInputMethod.inputmethod"
+          DEST="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Resources/KMKeyInputMethod.inputmethod"
+          if [ -d "$INPUT_METHOD" ]; then
+            rm -rf "$DEST"
+            mkdir -p "${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Resources"
+            cp -R "$INPUT_METHOD" "$DEST"
+          fi
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kataro92.KMKey

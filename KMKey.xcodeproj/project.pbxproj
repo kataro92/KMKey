@@ -7,27 +7,46 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0D7E73D90CC87781B717AB94 /* KMKeyLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9050BD61289926C04A8CD39C /* KMKeyLog.swift */; };
 		232FE6F2B8FE8E58F4C7B376 /* KMKeyInputMethodApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09931158FEF7EBC02709C8DC /* KMKeyInputMethodApp.swift */; };
+		2CFFF3241116EE6C565DBA19 /* InputMethodInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */; };
 		3DE839C9D3CA18661EE28B50 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7C749C9254E03D280A4149C /* HotkeyManager.swift */; };
 		55FF3B46E607BAC12EFEE481 /* KMKeyEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 5A2D561F007409C1A1C77956 /* KMKeyEngine */; };
 		7E18714787C2BC9ACEDEC221 /* KMKeyEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 172F7FEFC8A8281515453084 /* KMKeyEngine */; };
 		9DDEEC0EA5533DDE42A8AA24 /* KMKeyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */; };
+		A34E68BFC0444E3C1C5D9FBD /* KMKeyInputMethod.app in Resources */ = {isa = PBXBuildFile; fileRef = 786FECB283198BD984CF7082 /* KMKeyInputMethod.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C393C938A6AC45BD1155840F /* InputSourceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = D23BEEA517518A9FA6312F0C /* InputSourceManager.swift */; };
 		D62C55464438EA2A3ECB54AD /* IMKSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 687B7565A5FB631968337C93 /* IMKSwift */; };
 		E867E0A1769A3B337A6B35FB /* StatusMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */; };
 		E8DED6B6E73519D8B5805B65 /* KMKeyInputController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4A5D4EB696D8B308619189F /* KMKeyInputController.swift */; };
+		F8B94597230B56E047FA2D7E /* TelexEventTap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09F852E651DEA539AC691428 /* TelexEventTap.swift */; };
+		FF33B7065ACE8626BD3058B1 /* InputModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93AB347BAD03C55E25280755 /* InputModeController.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		74E016B747CC700FAEEFC916 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DDEE6BD02DB7CECE6468C84D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1BA19EB991CE238A5A75B4CA;
+			remoteInfo = KMKeyInputMethod;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		012333D7D1FEA939B13F57B6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		01EC86FCF6C72DB0D0E3D7DD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		09931158FEF7EBC02709C8DC /* KMKeyInputMethodApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyInputMethodApp.swift; sourceTree = "<group>"; };
+		09F852E651DEA539AC691428 /* TelexEventTap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelexEventTap.swift; sourceTree = "<group>"; };
 		0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyApp.swift; sourceTree = "<group>"; };
 		13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenu.swift; sourceTree = "<group>"; };
+		3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMethodInstaller.swift; sourceTree = "<group>"; };
 		4902C55876331A3109479429 /* KMKey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KMKey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		63A4C67683D17539CE1FDF21 /* KMKeyInputMethod.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KMKeyInputMethod.entitlements; sourceTree = "<group>"; };
 		786FECB283198BD984CF7082 /* KMKeyInputMethod.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KMKeyInputMethod.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		830B4D5C6D3503E045181C0D /* KMKeyEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KMKeyEngine; path = KMKeyEngine; sourceTree = SOURCE_ROOT; };
+		9050BD61289926C04A8CD39C /* KMKeyLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyLog.swift; sourceTree = "<group>"; };
+		93AB347BAD03C55E25280755 /* InputModeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputModeController.swift; sourceTree = "<group>"; };
 		A4A5D4EB696D8B308619189F /* KMKeyInputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyInputController.swift; sourceTree = "<group>"; };
 		D23BEEA517518A9FA6312F0C /* InputSourceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSourceManager.swift; sourceTree = "<group>"; };
 		E7C749C9254E03D280A4149C /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
@@ -69,9 +88,13 @@
 			children = (
 				E7C749C9254E03D280A4149C /* HotkeyManager.swift */,
 				012333D7D1FEA939B13F57B6 /* Info.plist */,
+				3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */,
+				93AB347BAD03C55E25280755 /* InputModeController.swift */,
 				D23BEEA517518A9FA6312F0C /* InputSourceManager.swift */,
 				0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */,
+				9050BD61289926C04A8CD39C /* KMKeyLog.swift */,
 				13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */,
+				09F852E651DEA539AC691428 /* TelexEventTap.swift */,
 			);
 			path = KMKey;
 			sourceTree = "<group>";
@@ -132,11 +155,14 @@
 			buildConfigurationList = A914418D47DB4B5092A232F8 /* Build configuration list for PBXNativeTarget "KMKey" */;
 			buildPhases = (
 				00D9CE58BE17903995F62388 /* Sources */,
+				AC5DC272D6F0B84197151B53 /* Resources */,
 				2EFF871613DC1D157896CEBD /* Frameworks */,
+				AA72D49385239A288C9C3D6B /* Embed KMKey Input Method */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				EAFE2F284A710E80B290C926 /* PBXTargetDependency */,
 			);
 			name = KMKey;
 			packageProductDependencies = (
@@ -181,15 +207,52 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		AC5DC272D6F0B84197151B53 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A34E68BFC0444E3C1C5D9FBD /* KMKeyInputMethod.app in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AA72D49385239A288C9C3D6B /* Embed KMKey Input Method */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed KMKey Input Method";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "INPUT_METHOD=\"${BUILT_PRODUCTS_DIR}/KMKeyInputMethod.inputmethod\"\nDEST=\"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Resources/KMKeyInputMethod.inputmethod\"\nif [ -d \"$INPUT_METHOD\" ]; then\n  rm -rf \"$DEST\"\n  mkdir -p \"${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app/Contents/Resources\"\n  cp -R \"$INPUT_METHOD\" \"$DEST\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		00D9CE58BE17903995F62388 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				3DE839C9D3CA18661EE28B50 /* HotkeyManager.swift in Sources */,
+				2CFFF3241116EE6C565DBA19 /* InputMethodInstaller.swift in Sources */,
+				FF33B7065ACE8626BD3058B1 /* InputModeController.swift in Sources */,
 				C393C938A6AC45BD1155840F /* InputSourceManager.swift in Sources */,
 				9DDEEC0EA5533DDE42A8AA24 /* KMKeyApp.swift in Sources */,
+				0D7E73D90CC87781B717AB94 /* KMKeyLog.swift in Sources */,
 				E867E0A1769A3B337A6B35FB /* StatusMenu.swift in Sources */,
+				F8B94597230B56E047FA2D7E /* TelexEventTap.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -203,6 +266,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EAFE2F284A710E80B290C926 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1BA19EB991CE238A5A75B4CA /* KMKeyInputMethod */;
+			targetProxy = 74E016B747CC700FAEEFC916 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		15C3B62BF7369DDEF5615ACD /* Debug */ = {
@@ -239,6 +310,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -257,6 +329,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -363,6 +436,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -375,6 +449,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

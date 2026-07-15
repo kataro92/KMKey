@@ -6,33 +6,14 @@ enum InputSourceManager {
     static let defaultEnglishBundleID = "com.apple.keylayout.US"
     private static let lastEnglishSourceKey = "KMKey.lastEnglishSourceID"
 
-    static var isKMKeyActive: Bool {
-        guard let current = currentInputSource() else { return false }
-        return sourceBundleID(current) == kmKeyBundleID
+    static func activateKMKeyIfPossible() {
+        // TIS input source is not registered on this Mac; CGEvent Telex is the active path.
+        // Avoid ensureInstalled/TIS here — it costs ~900ms and never succeeds.
+        KMKeyLog.info("activateKMKey skipped (CGEvent mode)")
     }
 
-    static func toggleKeyboard() {
-        if isKMKeyActive {
-            activateEnglish()
-        } else {
-            activateKMKey()
-        }
-    }
-
-    static func activateKMKey() {
-        if let current = currentInputSource(), sourceBundleID(current) != kmKeyBundleID {
-            UserDefaults.standard.set(sourceID(current), forKey: lastEnglishSourceKey)
-        }
-        selectInputSource(bundleID: kmKeyBundleID)
-    }
-
-    static func activateEnglish() {
-        let savedID = UserDefaults.standard.string(forKey: lastEnglishSourceKey)
-        if let savedID, let source = inputSource(for: savedID) {
-            TISSelectInputSource(source)
-            return
-        }
-        selectInputSource(bundleID: defaultEnglishBundleID)
+    static func activateEnglishIfPossible() {
+        // No-op: we do not switch system keyboard when using CGEvent Telex.
     }
 
     static func openKeyboardSettings() {
@@ -42,23 +23,32 @@ enum InputSourceManager {
     }
 
     private static func currentInputSource() -> TISInputSource? {
-        guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else {
-            return nil
-        }
-        return source
+        TISCopyCurrentKeyboardInputSource()?.takeRetainedValue()
     }
 
-    private static func selectInputSource(bundleID: String) {
-        guard let sources = TISCreateInputSourceList(nil, false)?.takeRetainedValue() as? [TISInputSource] else {
-            return
+    @discardableResult
+    private static func selectInputSource(bundleID: String) -> Bool {
+        let filter = [kTISPropertyBundleID as String: bundleID] as CFDictionary
+        guard let sources = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource] else {
+            return false
         }
 
-        for source in sources {
-            if sourceBundleID(source) == bundleID {
-                TISSelectInputSource(source)
-                return
-            }
+        guard let source = sources.first(where: { sourceBundleID($0) == bundleID }) else {
+            return false
         }
+
+        if !isSourceEnabled(source) {
+            _ = TISEnableInputSource(source)
+        }
+        return TISSelectInputSource(source) == noErr
+    }
+
+    private static func isSourceEnabled(_ source: TISInputSource) -> Bool {
+        guard let unmanaged = TISGetInputSourceProperty(source, kTISPropertyInputSourceIsEnabled) else {
+            return false
+        }
+        let value = Unmanaged<CFBoolean>.fromOpaque(unmanaged).takeUnretainedValue()
+        return CFBooleanGetValue(value)
     }
 
     private static func inputSource(for id: String) -> TISInputSource? {
