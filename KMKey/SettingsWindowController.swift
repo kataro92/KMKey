@@ -11,10 +11,25 @@ final class SettingsWindowController: NSWindowController {
         action: nil
     )
     private let statusLabel = NSTextField(labelWithString: "")
+    private let modernToneCheckbox = NSButton(
+        checkboxWithTitle: "Modern tone placement (hoà, thuỷ, khoẻ)",
+        target: nil,
+        action: nil
+    )
+    private let restoreCheckbox = NSButton(
+        checkboxWithTitle: "Restore English words (windows, class, pass…)",
+        target: nil,
+        action: nil
+    )
+    private let bareWCheckbox = NSButton(
+        checkboxWithTitle: "Type ư with a single w (tw → tư)",
+        target: nil,
+        action: nil
+    )
 
     private init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 280),
+            contentRect: NSRect(x: 0, y: 0, width: 380, height: 420),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -38,7 +53,7 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private func buildContent() -> NSView {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: 280))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 420))
 
         let title = NSTextField(labelWithString: "General")
         title.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -54,6 +69,18 @@ final class SettingsWindowController: NSWindowController {
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(statusLabel)
+
+        let typingTitle = NSTextField(labelWithString: "Typing")
+        typingTitle.font = .systemFont(ofSize: 13, weight: .semibold)
+        typingTitle.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(typingTitle)
+
+        for checkbox in [modernToneCheckbox, restoreCheckbox, bareWCheckbox] {
+            checkbox.target = self
+            checkbox.action = #selector(toggleTypingOption(_:))
+            checkbox.translatesAutoresizingMaskIntoConstraints = false
+            root.addSubview(checkbox)
+        }
 
         let separator = NSBox()
         separator.boxType = .separator
@@ -88,7 +115,17 @@ final class SettingsWindowController: NSWindowController {
             statusLabel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 42),
             statusLabel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
 
-            separator.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 16),
+            typingTitle.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 16),
+            typingTitle.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+
+            modernToneCheckbox.topAnchor.constraint(equalTo: typingTitle.bottomAnchor, constant: 10),
+            modernToneCheckbox.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            restoreCheckbox.topAnchor.constraint(equalTo: modernToneCheckbox.bottomAnchor, constant: 6),
+            restoreCheckbox.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+            bareWCheckbox.topAnchor.constraint(equalTo: restoreCheckbox.bottomAnchor, constant: 6),
+            bareWCheckbox.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
+
+            separator.topAnchor.constraint(equalTo: bareWCheckbox.bottomAnchor, constant: 16),
             separator.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             separator.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
 
@@ -119,6 +156,11 @@ final class SettingsWindowController: NSWindowController {
     }
 
     private func refresh() {
+        let options = TypingPreferences.options
+        modernToneCheckbox.state = options.modernToneStyle ? .on : .off
+        restoreCheckbox.state = options.restoreNonVietnamese ? .on : .off
+        bareWCheckbox.state = options.bareWAsU ? .on : .off
+
         openAtLoginCheckbox.state = LaunchAtLogin.isEnabled ? .on : .off
         switch SMAppService.mainApp.status {
         case .enabled:
@@ -148,6 +190,18 @@ final class SettingsWindowController: NSWindowController {
             alert.runModal()
         }
         refresh()
+    }
+
+    @objc private func toggleTypingOption(_ sender: NSButton) {
+        let on = sender.state == .on
+        TypingPreferences.update { options in
+            switch sender {
+            case modernToneCheckbox: options.modernToneStyle = on
+            case restoreCheckbox: options.restoreNonVietnamese = on
+            case bareWCheckbox: options.bareWAsU = on
+            default: break
+            }
+        }
     }
 
     @objc private func openGitHub() {

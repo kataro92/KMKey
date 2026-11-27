@@ -1,5 +1,4 @@
 import Foundation
-import KMKeyEngine
 
 /// Mirrors TelexEventTap composition tracking without CGEvent I/O.
 /// `screen` is what the user should see after each key.
@@ -8,7 +7,12 @@ public struct CompositionSession: Sendable {
     public private(set) var lastDisplay = ""
     public private(set) var screen = ""
 
-    public init() {}
+    public init(options: TelexOptions = TelexOptions()) {
+        engine = TelexEngine(options: options)
+    }
+
+    /// `⌫` in `text` is a backspace.
+    public static let backspaceKey: Character = "⌫"
 
     public mutating func reset() {
         engine.reset()
@@ -18,17 +22,15 @@ public struct CompositionSession: Sendable {
 
     public mutating func type(_ text: String) {
         for character in text {
-            handle(character)
+            if character == Self.backspaceKey {
+                backspace()
+            } else {
+                handle(character)
+            }
         }
     }
 
     public mutating func handle(_ character: Character) {
-        if character == "\r" || character == "\n" {
-            engine.reset()
-            lastDisplay = ""
-            return
-        }
-
         switch engine.handle(character: character) {
         case .composing(let display):
             applyDisplay(display)

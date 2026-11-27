@@ -1,45 +1,70 @@
 import ApplicationServices
+import Carbon.HIToolbox
 import Cocoa
 import KMKeyEngine
 
 /// Always-on CGEvent tap when Accessibility is granted.
-/// Handles Control+Shift toggle, and Telex typing when VI mode is active.
+/// Handles the Control+Shift toggle, and Telex typing when VI mode is active.
+///
+/// All Vietnamese output is synthesized (backspaces + Unicode text) from one event source so
+/// targets like Chrome's omnibox never see real and synthetic keys interleaved. The tap runs on
+/// the main run loop, so all state is main-thread only.
 final class TelexEventTap: @unchecked Sendable {
     static let shared = TelexEventTap()
 
     private static let injectedMarker: Int64 = 0x4B4D4B59 // "KMKy"
+    /// Injected events not seen back within this window are considered lost.
+    private static let staleInjectInterval: CFTimeInterval = 0.35
 
     fileprivate var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
-    private var engine = TelexEngine()
-    private var lastComposedLength = 0
+    private var engine = TelexEngine(options: TypingPreferences.options)
+    /// Text of the current word as it is on screen (what we posted).
     private var lastDisplay = ""
-    private let stateLock = NSLock()
 
-    /// Injected keyDowns not yet seen by our tap. User keys must wait while this is > 0.
+    /// Injected keyDowns not yet seen by our tap. User keys wait while this is > 0.
     private var outstandingInjects = 0
-    /// Keys typed while a replace/inject is still in flight.
-    private var pendingKeys: [(character: Character, capitalize: Bool)] = []
-    /// Capitalize the first letter of the current syllable (Shift on first key).
-    private var capitalizeSyllable = false
-    /// Entire syllable uppercase while Shift is held for following letters.
-    private var allCapsSyllable = false
+    private var lastInjectAt: CFAbsoluteTime = 0
+    /// Keys typed while injected events are still in flight.
+    private var pendingKeys: [PendingKey] = []
 
-    private var controlShiftWasDown = false
+    /// Control+Shift pressed with no other key yet; toggles on release.
+    private var hotkeyArmed = false
 
-    private init() {}
+    private enum PendingKey {
+        case character(Character)
+        case backspace
+        /// Return / Tab: commit the word, then deliver this (copied) event.
+        case commitThenForward(CGEvent)
+    }
+
+    private init() {
+        NotificationCenter.default.addObserver(
+            forName: .kmKeyFrontmostAppDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.clearCompositionTracking()
+        }
+        NotificationCenter.default.addObserver(
+            forName: .kmKeyTypingOptionsDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.clearCompositionTracking()
+            self?.engine.options = TypingPreferences.options
+        }
+    }
 
     var isRunning: Bool { eventTap != nil }
 
     @discardableResult
     func start() -> Bool {
         if eventTap != nil { return true }
+        _ = FrontmostAppTracker.shared
 
-        let mask = CGEventMask(
-            (1 << CGEventType.keyDown.rawValue)
-                | (1 << CGEventType.keyUp.rawValue)
-                | (1 << CGEventType.flagsChanged.rawValue)
-        )
+        var mask: CGEventMask = 0
+        for type: CGEventType in [
+            .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+        ] {
+            mask |= CGEventMask(1) << CGEventMask(type.rawValue)
+        }
 
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -71,12 +96,10 @@ final class TelexEventTap: @unchecked Sendable {
         }
         eventTap = nil
         runLoopSource = nil
-        resetComposition()
-        controlShiftWasDown = false
+        clearCompositionTracking()
+        hotkeyArmed = false
         outstandingInjects = 0
         pendingKeys.removeAll()
-        capitalizeSyllable = false
-        allCapsSyllable = false
     }
 
     @discardableResult
@@ -87,155 +110,92 @@ final class TelexEventTap: @unchecked Sendable {
     }
 
     func disableTelex() {
-        resetComposition()
+        clearCompositionTracking()
         KMKeyLog.info("telex disabled")
     }
 
-    fileprivate func handle(event: CGEvent, type: CGEventType) -> CGEvent? {
-        let markedInjected = event.getIntegerValueField(.eventSourceUserData) == Self.injectedMarker
+    // MARK: Event routing
 
-        // Injected events: deliver to the app, and count down in-flight injects.
-        if markedInjected {
+    fileprivate func handle(event: CGEvent, type: CGEventType) -> CGEvent? {
+        // Our own synthesized events: deliver, and count down in-flight injects.
+        if event.getIntegerValueField(.eventSourceUserData) == Self.injectedMarker {
             if type == .keyDown {
                 noteInjectDelivered()
             }
             return event
         }
 
-        if type == .flagsChanged {
+        switch type {
+        case .flagsChanged:
             return handleFlagsChanged(event)
-        }
-
-        if type == .keyUp {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            // The caret may have moved: never edit text we can no longer see.
+            hotkeyArmed = false
+            clearCompositionTracking()
+            return event
+        case .keyDown:
+            break
+        default:
             return event
         }
 
-        guard type == .keyDown else { return event }
+        hotkeyArmed = false
+        recoverStaleInjectsIfNeeded()
 
         let flags = event.flags
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+        let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
 
-        // Navigation / system keys: never block. Clear composition tracking only.
-        if isPassthroughKeyCode(keyCode) {
-            clearCompositionTrackingOnly()
+        guard InputModeController.isVietnamese, !FrontmostAppTracker.shared.isExcluded else {
+            clearCompositionTracking()
+            return event
+        }
+
+        // Shortcuts — Shift alone must NOT bypass Telex (uppercase typing).
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) {
+            clearCompositionTracking()
             pendingKeys.removeAll()
             return event
         }
 
-        if keyCode == 51 || keyCode == 117 {
-            // Fallback: unmarked backspace while injects are outstanding → treat as our inject.
-            if outstandingInjects > 0 {
-                noteInjectDelivered()
-                return event
+        if isNavigationKeyCode(keyCode) {
+            clearCompositionTracking()
+            pendingKeys.removeAll()
+            return event
+        }
+
+        let isBusy = outstandingInjects > 0 || !pendingKeys.isEmpty
+
+        if keyCode == kVK_Delete {
+            if isBusy {
+                pendingKeys.append(.backspace)
+                return nil
             }
             return handleBackspace(event: event)
         }
 
-        // Modifier-only Control/Shift
-        if flags.contains(.maskControl) && flags.contains(.maskShift)
-            && !flags.contains(.maskCommand) && !flags.contains(.maskAlternate) {
-            if keyCode == 56 || keyCode == 60 || keyCode == 59 || keyCode == 62 {
+        if keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter || keyCode == kVK_Tab {
+            if isBusy {
+                if let copy = event.copy() {
+                    pendingKeys.append(.commitThenForward(copy))
+                }
                 return nil
             }
+            return commitThenForward(event)
         }
 
-        guard InputModeController.isVietnamese else { return event }
-
-        // Cmd/Ctrl shortcuts — Shift alone must NOT bypass Telex (uppercase typing).
-        if flags.contains(.maskCommand) || flags.contains(.maskControl) {
-            clearCompositionTrackingOnly()
+        guard let character = resolvedCharacter(from: event, keyCode: keyCode, flags: flags),
+              isPrintableASCII(character) else {
+            clearCompositionTracking()
             pendingKeys.removeAll()
             return event
         }
 
-        guard let resolved = resolvedTelexKey(from: event, keyCode: keyCode, flags: flags),
-              isPrintableTelexInput(resolved.character) else {
-            clearCompositionTrackingOnly()
-            pendingKeys.removeAll()
-            return event
-        }
-
-        // Fallback: unmarked unicode inject (virtualKey 0) while waiting.
-        if outstandingInjects > 0, keyCode == 0 {
-            noteInjectDelivered()
-            return event
-        }
-
-        // User typed while backspaces/text are still being delivered — queue it.
-        if outstandingInjects > 0 || !pendingKeys.isEmpty {
-            pendingKeys.append(resolved)
+        if isBusy {
+            pendingKeys.append(.character(character))
             return nil
         }
 
-        return process(
-            character: resolved.character,
-            capitalize: resolved.capitalize,
-            originalEvent: event
-        )
-    }
-
-    private func noteInjectDelivered() {
-        guard outstandingInjects > 0 else { return }
-        outstandingInjects -= 1
-        if outstandingInjects == 0 {
-            DispatchQueue.main.async { [weak self] in
-                self?.flushPending()
-            }
-        }
-    }
-
-    private func flushPending() {
-        while true {
-            stateLock.lock()
-            guard outstandingInjects == 0, !pendingKeys.isEmpty else {
-                stateLock.unlock()
-                return
-            }
-            let next = pendingKeys.removeFirst()
-            stateLock.unlock()
-
-            _ = process(
-                character: next.character,
-                capitalize: next.capitalize,
-                originalEvent: nil
-            )
-
-            stateLock.lock()
-            let blocked = outstandingInjects > 0
-            stateLock.unlock()
-            if blocked { return }
-        }
-    }
-
-    /// Arrow, Home/End, PageUp/Down, Escape, F-keys, etc.
-    private func isPassthroughKeyCode(_ keyCode: Int64) -> Bool {
-        switch keyCode {
-        case 123, 124, 125, 126: // left right down up
-            return true
-        case 115, 119, 116, 121: // home end pageup pagedown
-            return true
-        case 53: // escape
-            return true
-        case 48: // tab
-            return true
-        case 36, 76: // return / keypad enter
-            return false
-        case 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111: // F1–F12
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func isPrintableTelexInput(_ character: Character) -> Bool {
-        if character == " " || character == "\t" || character == "\r" || character == "\n" {
-            return true
-        }
-        guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1 else {
-            return false
-        }
-        let value = scalar.value
-        return value >= 32 && value < 127
+        return process(character: character, originalEvent: event)
     }
 
     private func handleFlagsChanged(_ event: CGEvent) -> CGEvent? {
@@ -246,276 +206,252 @@ final class TelexEventTap: @unchecked Sendable {
             && !flags.contains(.maskCommand)
             && !flags.contains(.maskAlternate)
 
-        if controlShiftDown && !controlShiftWasDown {
-            controlShiftWasDown = true
+        if controlShiftDown {
+            hotkeyArmed = true
+        } else if hotkeyArmed {
+            // Toggle on release, and only if no other key was pressed meanwhile, so
+            // Control+Shift+<key> shortcuts in other apps keep working.
+            hotkeyArmed = false
             KMKeyLog.info("hotkey Control+Shift detected")
             DispatchQueue.main.async {
                 InputModeController.toggle()
             }
-        } else if !controlShiftDown {
-            controlShiftWasDown = false
         }
-
         return event
     }
 
-    private func handleBackspace(event: CGEvent) -> CGEvent? {
-        guard InputModeController.isVietnamese else { return event }
+    // MARK: Composition
 
-        stateLock.lock()
-        defer { stateLock.unlock() }
+    private func process(character: Character, originalEvent: CGEvent?) -> CGEvent? {
+        switch engine.handle(character: character) {
+        case .composing(let display):
+            render(display)
+            return nil
 
-        if engine.isEmpty && lastComposedLength == 0 {
-            return event
+        case .commit(let text):
+            render(text)
+            lastDisplay = ""
+            return nil
+
+        case .passThrough(let text):
+            lastDisplay = ""
+            if let originalEvent, outstandingInjects == 0 {
+                return originalEvent
+            }
+            postText(text)
+            return nil
+
+        case .noop:
+            return nil
+        }
+    }
+
+    private func handleBackspace(event: CGEvent?) -> CGEvent? {
+        guard !engine.isEmpty else {
+            lastDisplay = ""
+            return forward(event, keyCode: CGKeyCode(kVK_Delete))
         }
 
         switch engine.handleBackspace() {
         case .composing(let display):
-            if display.isEmpty {
-                capitalizeSyllable = false
-                allCapsSyllable = false
-                replaceComposition(with: "")
-                return nil
-            }
-            let shown = applySyllableCase(display)
-            if shown.count + 1 == lastDisplay.count, lastDisplay.hasPrefix(shown) {
-                postBackspaces(1)
-                lastComposedLength = shown.count
-                lastDisplay = shown
-                return nil
-            }
-            replaceComposition(with: shown)
+            render(display)
             return nil
-        case .noop:
-            if lastComposedLength > 0 {
-                deletePostedComposition()
-                lastDisplay = ""
-                capitalizeSyllable = false
-                allCapsSyllable = false
-                return nil
-            }
-            return event
         default:
-            return event
+            return forward(event, keyCode: CGKeyCode(kVK_Delete))
         }
     }
 
-    /// - Parameter originalEvent: unused for letter output — Chrome (omnibox) mishandles
-    ///   mixing real keystrokes with synthetic backspaces (e.g. `los` → `lló`). All VI
-    ///   text is synthesized so deletes and inserts share one event source.
-    private func process(
-        character: Character,
-        capitalize: Bool,
-        originalEvent: CGEvent?
-    ) -> CGEvent? {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-
-        if character == "\r" || character == "\n" {
-            engine.reset()
-            lastComposedLength = 0
-            lastDisplay = ""
-            capitalizeSyllable = false
-            allCapsSyllable = false
-            return originalEvent
+    /// Return / Enter / Tab end the word (restoring English if needed), then reach the app.
+    private func commitThenForward(_ event: CGEvent) -> CGEvent? {
+        if case .commit(let text) = engine.commitCurrent(), text != lastDisplay {
+            render(text)
         }
-
-        if character.isLetter {
-            if engine.isEmpty {
-                capitalizeSyllable = capitalize
-                allCapsSyllable = capitalize
-            } else if capitalize {
-                // Still holding Shift → uppercase the whole syllable.
-                allCapsSyllable = true
-            } else {
-                // Shift released → keep title case only (first letter).
-                allCapsSyllable = false
-            }
-        }
-
-        switch engine.handle(character: character) {
-        case .composing(let display):
-            let shown = applySyllableCase(display)
-            if isSimpleAppend(shown) {
-                if let added = shown.last {
-                    postText(String(added))
-                }
-                lastComposedLength = shown.count
-                lastDisplay = shown
-                return nil
-            }
-            replaceComposition(with: shown)
-            return nil
-
-        case .commit(let text):
-            let shown = applySyllableCase(text)
-            capitalizeSyllable = false
-            allCapsSyllable = false
-            if shown.hasPrefix(lastDisplay), shown.count == lastDisplay.count + 1,
-               let boundary = shown.last {
-                postText(String(boundary))
-                lastComposedLength = 0
-                lastDisplay = ""
-                return nil
-            }
-            replaceComposition(with: shown)
-            lastComposedLength = 0
-            lastDisplay = ""
-            return nil
-
-        case .passThrough:
-            clearCompositionTrackingOnlyUnlocked()
-            let out = capitalize ? String(character).uppercased() : String(character)
-            postText(out)
-            return nil
-
-        case .noop:
+        lastDisplay = ""
+        if outstandingInjects > 0 {
+            postMarked(event)
             return nil
         }
+        return event
     }
 
-    private func applySyllableCase(_ text: String) -> String {
-        if allCapsSyllable {
-            return text.uppercased()
-        }
-        guard capitalizeSyllable, let first = text.first else { return text }
-        return String(first).uppercased() + text.dropFirst()
+    /// Delivers `event` now, or — if called from the pending queue — a synthesized key.
+    private func forward(_ event: CGEvent?, keyCode: CGKeyCode) -> CGEvent? {
+        if let event, outstandingInjects == 0 { return event }
+        postKey(keyCode)
+        return nil
     }
 
-    private func isSimpleAppend(_ display: String) -> Bool {
-        display.count == lastDisplay.count + 1 && display.hasPrefix(lastDisplay)
-    }
-
-    /// Prefer deleting only the changed suffix (lo→ló deletes 1, types ó) so flaky
-    /// multi-backspace targets like Chrome's omnibox are less likely to leave leftovers.
-    private func replaceComposition(with display: String) {
-        let shared = commonPrefixLength(lastDisplay, display)
-        let deleteCount = max(0, lastComposedLength - shared)
-        if deleteCount > 0 {
-            postBackspaces(deleteCount)
+    /// Updates the screen from `lastDisplay` to `display` by deleting only the changed suffix
+    /// (lo → ló deletes 1, types ó) — flaky multi-backspace targets leave fewer leftovers.
+    private func render(_ display: String) {
+        let shared = zip(lastDisplay, display).prefix(while: { $0 == $1 }).count
+        let deleteCount = lastDisplay.count - shared
+        for _ in 0..<max(0, deleteCount) {
+            postKey(CGKeyCode(kVK_Delete))
         }
         let suffix = String(display.dropFirst(shared))
         if !suffix.isEmpty {
             postText(suffix)
         }
-        lastComposedLength = display.count
         lastDisplay = display
     }
 
-    private func commonPrefixLength(_ a: String, _ b: String) -> Int {
-        var count = 0
-        for (left, right) in zip(a, b) {
-            guard left == right else { break }
-            count += 1
+    private func clearCompositionTracking() {
+        engine.reset()
+        lastDisplay = ""
+    }
+
+    // MARK: In-flight injects
+
+    private func noteInjectDelivered() {
+        guard outstandingInjects > 0 else { return }
+        outstandingInjects -= 1
+        if outstandingInjects == 0, !pendingKeys.isEmpty {
+            DispatchQueue.main.async { [weak self] in
+                self?.flushPending()
+            }
         }
-        return count
     }
 
-    private func deletePostedComposition() {
-        guard lastComposedLength > 0 else { return }
-        postBackspaces(lastComposedLength)
-        lastComposedLength = 0
+    /// If injected events never came back (e.g. dropped by the system), stop waiting for them —
+    /// otherwise every key would be queued forever.
+    private func recoverStaleInjectsIfNeeded() {
+        guard outstandingInjects > 0,
+              CFAbsoluteTimeGetCurrent() - lastInjectAt > Self.staleInjectInterval else { return }
+        KMKeyLog.warn("dropping \(outstandingInjects) stale injects")
+        outstandingInjects = 0
+        flushPending()
     }
 
-    private func clearCompositionTrackingOnly() {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        clearCompositionTrackingOnlyUnlocked()
+    private func flushPending() {
+        while outstandingInjects == 0, !pendingKeys.isEmpty {
+            let next = pendingKeys.removeFirst()
+            switch next {
+            case .character(let character):
+                _ = process(character: character, originalEvent: nil)
+            case .backspace:
+                _ = handleBackspace(event: nil)
+            case .commitThenForward(let event):
+                if case .commit(let text) = engine.commitCurrent(), text != lastDisplay {
+                    render(text)
+                }
+                lastDisplay = ""
+                postMarked(event)
+            }
+        }
     }
 
-    private func clearCompositionTrackingOnlyUnlocked() {
-        engine.reset()
-        lastComposedLength = 0
-        lastDisplay = ""
-        capitalizeSyllable = false
-        allCapsSyllable = false
-    }
+    // MARK: Posting
 
-    private func resetComposition() {
-        stateLock.lock()
-        engine.reset()
-        lastComposedLength = 0
-        lastDisplay = ""
-        capitalizeSyllable = false
-        allCapsSyllable = false
-        stateLock.unlock()
+    private func makeSource() -> CGEventSource? {
+        CGEventSource(stateID: .privateState) ?? CGEventSource(stateID: .hidSystemState)
     }
 
     private func postText(_ text: String) {
-        guard let source = CGEventSource(stateID: .privateState) ?? CGEventSource(stateID: .hidSystemState) else {
-            return
-        }
-
-        for scalar in text.unicodeScalars {
-            var chars = Array(String(scalar).utf16)
-            let length = chars.count
-            guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else {
+        guard let source = makeSource() else { return }
+        for character in text {
+            var chars = Array(String(character).utf16)
+            let keyCode = Self.keyCode(for: character)
+            guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+                  let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
                 continue
             }
-            keyDown.keyboardSetUnicodeString(stringLength: length, unicodeString: &chars)
-            keyUp.keyboardSetUnicodeString(stringLength: length, unicodeString: &chars)
-            keyDown.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
-            keyUp.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
-            outstandingInjects += 1
-            keyDown.post(tap: .cghidEventTap)
-            keyUp.post(tap: .cghidEventTap)
+            keyDown.flags = []
+            keyUp.flags = []
+            keyDown.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: &chars)
+            keyUp.keyboardSetUnicodeString(stringLength: chars.count, unicodeString: &chars)
+            post(keyDown, keyUp)
         }
     }
 
-    private func postBackspaces(_ count: Int) {
-        guard count > 0 else { return }
-        guard let source = CGEventSource(stateID: .privateState) ?? CGEventSource(stateID: .hidSystemState) else {
+    private func postKey(_ keyCode: CGKeyCode) {
+        guard let source = makeSource(),
+              let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
             return
         }
+        keyDown.flags = []
+        keyUp.flags = []
+        post(keyDown, keyUp)
+    }
 
-        for _ in 0..<count {
-            guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true),
-                  let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false) else {
-                continue
-            }
-            keyDown.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
-            keyUp.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
-            outstandingInjects += 1
-            keyDown.post(tap: .cghidEventTap)
-            keyUp.post(tap: .cghidEventTap)
+    /// Re-posts a copy of a user event (keeps modifiers, e.g. Shift+Return) after our text.
+    private func postMarked(_ event: CGEvent) {
+        guard let keyDown = event.copy() else { return }
+        keyDown.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
+        outstandingInjects += 1
+        lastInjectAt = CFAbsoluteTimeGetCurrent()
+        keyDown.post(tap: .cghidEventTap)
+    }
+
+    private func post(_ keyDown: CGEvent, _ keyUp: CGEvent) {
+        keyDown.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
+        keyUp.setIntegerValueField(.eventSourceUserData, value: Self.injectedMarker)
+        outstandingInjects += 1
+        lastInjectAt = CFAbsoluteTimeGetCurrent()
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+    }
+
+    /// A plausible physical key for synthesized text. Apps that read key codes instead of the
+    /// Unicode string then get the base letter (`ế` → e) rather than keycode 0, which is `a`.
+    static func keyCode(for character: Character) -> CGKeyCode {
+        let folded = String(character)
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .replacingOccurrences(of: "đ", with: "d")
+        guard let plain = folded.first else { return CGKeyCode(kVK_ANSI_A) }
+        return keyCodes[plain] ?? CGKeyCode(kVK_ANSI_A)
+    }
+
+    private static let keyCodes: [Character: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9,
+        "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19,
+        "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28,
+        "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "l": 37, "j": 38,
+        "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47,
+        " ": 49, "`": 50,
+    ]
+
+    // MARK: Key decoding
+
+    /// Arrows, Home/End, PageUp/Down, Escape, forward delete, F-keys.
+    private func isNavigationKeyCode(_ keyCode: Int) -> Bool {
+        switch keyCode {
+        case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow,
+             kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_Escape, kVK_ForwardDelete,
+             kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+             kVK_F11, kVK_F12, kVK_Help:
+            return true
+        default:
+            return false
         }
     }
 
-    /// Resolve letter for Telex (always lowercase) plus whether the syllable should start capital.
-    private func resolvedTelexKey(
-        from event: CGEvent,
-        keyCode: Int64,
-        flags: CGEventFlags
-    ) -> (character: Character, capitalize: Bool)? {
-        let shift = flags.contains(.maskShift)
-        let caps = flags.contains(.maskAlphaShift)
-        let wantUpper = shift != caps
-
-        if let chars = event.unicodeString, let first = chars.first {
-            if first.isLetter {
-                return (Character(String(first).lowercased()), wantUpper || first.isUppercase)
-            }
-            return (first, false)
+    private func isPrintableASCII(_ character: Character) -> Bool {
+        guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1 else {
+            return false
         }
+        return (32..<127).contains(scalar.value)
+    }
 
+    /// The typed character with its case (Shift / Caps Lock applied).
+    private func resolvedCharacter(from event: CGEvent, keyCode: Int, flags: CGEventFlags) -> Character? {
+        if let chars = event.unicodeString, chars.count == 1, let first = chars.first {
+            return first
+        }
         // Fallback: some Shift keyDowns arrive without unicode at the tap head.
-        if let letter = letterFromKeyCode(keyCode) {
-            return (letter, wantUpper)
+        guard let letter = Self.letterFromKeyCode[keyCode] else { return nil }
+        let upper = flags.contains(.maskShift) || flags.contains(.maskAlphaShift)
+        return upper ? Character(letter.uppercased()) : letter
+    }
+
+    private static let letterFromKeyCode: [Int: Character] = {
+        var map: [Int: Character] = [:]
+        for (character, code) in keyCodes where character.isLetter {
+            map[Int(code)] = character
         }
-
-        return nil
-    }
-
-    private func letterFromKeyCode(_ keyCode: Int64) -> Character? {
-        let map: [Int64: Character] = [
-            0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v",
-            11: "b", 12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t",
-            31: "o", 32: "u", 34: "i", 35: "p", 37: "l", 38: "j", 40: "k",
-            45: "n", 46: "m",
-        ]
-        return map[keyCode]
-    }
+        return map
+    }()
 }
 
 private func eventCallback(

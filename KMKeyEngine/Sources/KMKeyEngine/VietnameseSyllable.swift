@@ -1,228 +1,174 @@
 import Foundation
 
-public struct VietnameseSyllable: Sendable, Equatable {
-    public let raw: String
-    public let composed: String
-
-    public init(raw: String, composed: String) {
-        self.raw = raw
-        self.composed = composed
-    }
+/// Structure of one (possibly incomplete) syllable: initial + nucleus + final + rest.
+/// Indices refer to the letter array the parts were computed from.
+struct SyllableParts: Equatable {
+    var initial: Range<Int>
+    var nucleus: Range<Int>
+    var final: Range<Int>
+    /// Anything after the final consonant (e.g. the `e` in `tone`) — never valid Vietnamese.
+    var rest: Range<Int>
 }
 
-public enum TelexTransform {
-    public static func compose(_ rawInput: String) -> String {
-        guard !rawInput.isEmpty else { return "" }
+/// Vietnamese spelling rules used for tone placement and English fallback.
+enum VietnameseSpelling {
+    static let initials: Set<String> = [
+        "b", "c", "ch", "d", "đ", "g", "gh", "gi", "h", "k", "kh", "l", "m", "n", "ng", "ngh",
+        "nh", "p", "ph", "qu", "r", "s", "t", "th", "tr", "v", "x",
+    ]
 
-        var working = rawInput.lowercased()
-
-        // z removes tone (may sit before final consonants: e.g. asz)
-        if let zIndex = findToneKeyIndex(in: Array(working), key: "z") {
-            var chars = Array(working)
-            chars.remove(at: zIndex)
-            return stripTone(from: compose(String(chars)))
-        }
-
-        let (stem, tone) = extractTone(from: working)
-        var result = applyVowelTransforms(to: stem)
-        if let tone {
-            result = applyTone(tone, to: result)
-        }
-        return result
-    }
-
-    public static func applyVowelTransforms(to input: String) -> String {
-        var result = input
-
-        // Unikey-style undo: repeat the transform key to restore the literal form
-        // (ooo → oo, uww → uw, aww → aw, …) so EN can be typed quickly in VI mode.
-        let undoPatterns: [(pattern: String, placeholder: String)] = [
-            ("ddd", "\u{E000}"),
-            ("aaa", "\u{E001}"),
-            ("eee", "\u{E002}"),
-            ("ooo", "\u{E003}"),
-            ("uoww", "\u{E004}"),
-            ("aww", "\u{E005}"),
-            ("oww", "\u{E006}"),
-            ("uww", "\u{E007}"),
-        ]
-        let undoRestore: [(placeholder: String, literal: String)] = [
-            ("\u{E000}", "dd"),
-            ("\u{E001}", "aa"),
-            ("\u{E002}", "ee"),
-            ("\u{E003}", "oo"),
-            ("\u{E004}", "uow"),
-            ("\u{E005}", "aw"),
-            ("\u{E006}", "ow"),
-            ("\u{E007}", "uw"),
-        ]
-
-        for rule in undoPatterns {
-            result = result.replacingOccurrences(of: rule.pattern, with: rule.placeholder)
-        }
-
-        for rule in TelexRules.vowelTransforms {
-            result = result.replacingOccurrences(of: rule.pattern, with: rule.replacement)
-        }
-
-        for rule in undoRestore {
-            result = result.replacingOccurrences(of: rule.placeholder, with: rule.literal)
-        }
-
-        return result
-    }
-
-    public static func stripTone(from input: String) -> String {
-        String(input.map { TelexRules.strippedToneTable[$0] ?? $0 })
-    }
-
-    public static func applyTone(_ tone: TelexTone, to input: String) -> String {
-        guard !input.isEmpty else { return input }
-
-        let chars = Array(input)
-        guard let index = toneVowelIndex(in: chars) else { return input }
-
-        let base = stripBaseVowel(chars[index])
-        guard let toned = TelexRules.baseToneTable[base]?[toneIndex(for: tone)] else {
-            return input
-        }
-
-        var output = chars
-        output[index] = toned
-        return String(output)
-    }
-
-    /// Tone key (s/f/r/x/j) may appear anywhere after the first vowel (free marking):
-    /// `vaix` and `vaxi` → vãi, `vieejt` → việt, `hofa` → hòa.
-    /// Doubling the same tone key undoes it for fast EN typing: `loss` → los, `ass` → as.
-    private static func extractTone(from input: String) -> (stem: String, tone: TelexTone?) {
-        let chars = Array(input)
-        guard chars.count > 1 else { return (input, nil) }
-
-        for index in stride(from: chars.count - 1, through: 1, by: -1) {
-            guard let tone = TelexTone(key: chars[index]) else { continue }
-            let key = chars[index]
-
-            // Count consecutive copies of this tone key ending at `index`.
-            var runStart = index
-            while runStart > 0 && chars[runStart - 1] == key {
-                runStart -= 1
+    static let initialPrefixes: Set<String> = {
+        var set: Set<String> = []
+        for initial in initials {
+            for length in 1...initial.count {
+                set.insert(String(initial.prefix(length)))
             }
-
-            let before = chars[..<runStart]
-            let after = chars[(index + 1)...]
-            guard before.contains(where: { isVowel($0) }) else { continue }
-
-            let count = index - runStart + 1
-            if count % 2 == 1 {
-                // Odd: apply tone once, consume the whole run.
-                return (String(before + after), tone)
-            }
-            // Even: undo — keep count/2 literal keys, no tone.
-            let literals = Array(repeating: key, count: count / 2)
-            return (String(before + literals + after), nil)
         }
-        return (input, nil)
+        return set
+    }()
+
+    static let finals: Set<String> = ["c", "ch", "m", "n", "ng", "nh", "p", "t"]
+    static let stopFinals: Set<String> = ["c", "ch", "p", "t"]
+
+    /// Every vowel nucleus of standard Vietnamese, toneless, and whether a final consonant may follow.
+    static let nuclei: [(text: [Character], allowsFinal: Bool)] = [
+        ("a", true), ("ă", true), ("â", true), ("e", true), ("ê", true), ("i", true),
+        ("o", true), ("ô", true), ("ơ", true), ("u", true), ("ư", true), ("y", true),
+        ("ai", false), ("ao", false), ("au", false), ("âu", false), ("ay", false), ("ây", false),
+        ("eo", false), ("êu", false), ("ia", false), ("iê", true), ("iu", false),
+        ("oa", true), ("oă", true), ("oe", true), ("oi", false), ("oo", true), ("ôi", false),
+        ("ơi", false), ("ua", false), ("uâ", true), ("uê", true), ("ui", false), ("uô", true),
+        ("uơ", false), ("uy", true), ("ưa", false), ("ưi", false), ("ươ", true), ("ưu", false),
+        ("yê", true),
+        ("iêu", false), ("yêu", false), ("oai", false), ("oay", false), ("oao", false),
+        ("oeo", false), ("uây", false), ("uôi", false), ("ươi", false), ("ươu", false),
+        ("uya", false), ("uyê", true), ("uyu", false),
+    ].map { (Array($0.0), $0.1) }
+
+    /// Multi-vowel nuclei that never end a syllable (`tiê`, `ươ`, `hoă` are unfinished words).
+    static let requiresFinal: Set<[Character]> = Set(
+        ["iê", "yê", "uô", "ươ", "uyê", "oă", "uâ"].map { Array($0) }
+    )
+
+    static func parse(_ letters: [Character]) -> SyllableParts {
+        let l = letters.map(TelexRules.toneless)
+        let n = l.count
+        var i = 0
+        while i < n && !TelexRules.isVowel(l[i]) { i += 1 }
+        let consonantRun = i
+
+        // qu / gi onsets: the u / i is part of the initial consonant.
+        if consonantRun == 1, l[0] == "q", i < n, l[i] == "u" {
+            i = 2
+        } else if consonantRun == 1, l[0] == "g", i + 1 < n, l[i] == "i", TelexRules.isVowel(l[i + 1]) {
+            i = 2
+        }
+        let initial = 0..<i
+
+        let nucleusStart = i
+        while i < n && TelexRules.isVowel(l[i]) { i += 1 }
+        let nucleus = nucleusStart..<i
+
+        let finalStart = i
+        while i < n && !TelexRules.isVowel(l[i]) { i += 1 }
+        return SyllableParts(initial: initial, nucleus: nucleus, final: finalStart..<i, rest: i..<n)
     }
 
-    private static func findToneKeyIndex(in chars: [Character], key: Character) -> Int? {
-        for index in stride(from: chars.count - 1, through: 0, by: -1) {
-            guard chars[index] == key else { continue }
-            if index == 0 { return index }
-            let before = chars[..<index]
-            guard before.contains(where: { isVowel($0) }) else { continue }
-            return index
-        }
-        return nil
+    /// Could `letters` still become a Vietnamese syllable by typing more keys?
+    static func isValidPrefix(_ letters: [Character], tone: TelexTone?) -> Bool {
+        check(letters, tone: tone, complete: false)
     }
 
-    private static func toneIndex(for tone: TelexTone) -> Int {
-        switch tone {
-        case .sac: 0
-        case .huyen: 1
-        case .hoi: 2
-        case .nga: 3
-        case .nang: 4
-        }
+    /// Is `letters` (with `tone`) a real Vietnamese syllable shape?
+    static func isValidComplete(_ letters: [Character], tone: TelexTone?) -> Bool {
+        check(letters, tone: tone, complete: true)
     }
 
-    private static func stripBaseVowel(_ char: Character) -> Character {
-        TelexRules.strippedToneTable[char] ?? char
-    }
+    private static func check(_ letters: [Character], tone: TelexTone?, complete: Bool) -> Bool {
+        guard !letters.isEmpty else { return true }
+        let l = letters.map(TelexRules.toneless)
+        let parts = parse(letters)
+        guard parts.rest.isEmpty else { return false }
 
-    private static func isVowel(_ char: Character) -> Bool {
-        let vowels = "aeiouyăâêôơư"
-        return vowels.contains(stripBaseVowel(char))
-    }
-
-    /// Classic orthography tone placement (òa, úy — Unikey/OpenKey default).
-    /// Tone goes on the main vowel of the cluster, not always the last letter.
-    private static func toneVowelIndex(in chars: [Character]) -> Int? {
-        let bases = chars.map { stripBaseVowel($0) }
-        let text = String(bases)
-
-        // ươ → tone on ơ
-        if let range = text.range(of: "ươ") {
-            return text.distance(from: text.startIndex, to: range.lowerBound) + 1
+        let initial = String(l[parts.initial])
+        if parts.nucleus.isEmpty {
+            // Consonants only (t, th, ngh, qu, …).
+            return parts.final.isEmpty && initialPrefixes.contains(initial)
         }
 
-        // Circumflex / horn / breve vowels take the tone.
-        let marked = "ăâêôơư"
-        for (index, base) in bases.enumerated() where marked.contains(base) {
-            return index
+        guard initial.isEmpty || initials.contains(initial) else { return false }
+
+        let nucleus = Array(l[parts.nucleus])
+        let firstVowel = TelexRules.plain(nucleus[0])
+        switch initial {
+        case "k", "gh", "ngh":
+            guard "eiy".contains(firstVowel) else { return false }
+        case "c", "ng":
+            guard !"ei".contains(firstVowel) else { return false }
+        case "g":
+            guard firstVowel != "e" else { return false }
+        default:
+            break
         }
 
-        // Onset gi/qu: i/u is consonant when another vowel follows.
-        var start = 0
-        if (text.hasPrefix("gi") || text.hasPrefix("qu")),
-           bases.count > 2,
-           isVowel(bases[2]) {
-            start = 2
-        }
-
-        let slice = Array(bases[start...])
-        let vowelText = String(slice)
-
-        // Explicit clusters: (pattern, tone offset within pattern). Longest first.
-        // Covers ai→a (vãi), ao→a, ia→i, iêu→ê, oai→a, …
-        let clusters: [(pattern: String, offset: Int)] = [
-            ("ươi", 1), ("ươu", 1), ("uôi", 1), ("iêu", 1), ("yêu", 1),
-            ("oai", 1), ("oao", 1), ("oay", 1),
-            ("uyê", 2),
-            ("iê", 1), ("yê", 1), ("uô", 1),
-            ("ai", 0), ("ao", 0), ("au", 0), ("ay", 0),
-            ("eo", 0), ("êu", 0), ("iu", 0),
-            ("oi", 0), ("ôi", 0), ("ơi", 0),
-            ("ui", 0), ("ưi", 0), ("ưu", 0),
-            ("ia", 0), ("ya", 0), ("ua", 0), ("ưa", 0),
-        ]
-
-        for cluster in clusters {
-            if let range = vowelText.range(of: cluster.pattern) {
-                let from = vowelText.distance(from: vowelText.startIndex, to: range.lowerBound)
-                return start + from + cluster.offset
+        let final = String(l[parts.final])
+        let hasFinal = !final.isEmpty
+        if hasFinal {
+            guard finals.contains(final) else { return false }
+            if stopFinals.contains(final), let tone, tone != .sac, tone != .nang {
+                return false
             }
         }
 
-        // oa / oe / uy: classic — first vowel if open, second if there is a coda
-        // (hòa vs hoạt, khỏe vs khoẻn-style, thủy vs thuyết handled via uyê above).
-        for pair in ["oa", "oe", "uy"] {
-            if let range = vowelText.range(of: pair) {
-                let from = vowelText.distance(from: vowelText.startIndex, to: range.lowerBound)
-                let pairEnd = start + from + 1
-                let hasCoda = pairEnd + 1 < bases.count
-                return start + from + (hasCoda ? 1 : 0)
+        return nuclei.contains { candidate in
+            if hasFinal && !candidate.allowsFinal { return false }
+            if complete && !hasFinal && requiresFinal.contains(candidate.text) { return false }
+            if complete || hasFinal {
+                guard candidate.text.count == nucleus.count else { return false }
+            } else {
+                guard candidate.text.count >= nucleus.count else { return false }
             }
+            for (typed, target) in zip(nucleus, candidate.text) {
+                if complete {
+                    guard typed == target else { return false }
+                } else {
+                    // Unmarked letters may still receive â/ơ/… later (free marking).
+                    guard typed == target || typed == TelexRules.plain(target) else { return false }
+                }
+            }
+            return true
+        }
+    }
+
+    /// `qu` with no vowel yet: a tone typed now sits on the u until the vowel arrives (`qusa` → quá).
+    static func isQuGlideOnly(_ letters: [Character]) -> Bool {
+        letters.count == 2 && letters.map(TelexRules.plain) == ["q", "u"]
+    }
+
+    /// Index of the vowel that carries the tone mark.
+    /// - Parameter modern: `hoà`/`thuỷ`/`khoẻ` instead of classic `hòa`/`thủy`/`khỏe`.
+    static func toneIndex(in letters: [Character], modern: Bool) -> Int? {
+        let parts = parse(letters)
+        let nucleus = parts.nucleus
+        guard !nucleus.isEmpty else { return isQuGlideOnly(letters) ? 1 : nil }
+        let l = letters.map(TelexRules.toneless)
+
+        // ă â ê ô ơ ư always carry the tone (last one wins: ươ → ơ, uyê → ê).
+        if let marked = nucleus.last(where: { "ăâêôơư".contains(l[$0]) }) {
+            return marked
         }
 
-        for index in stride(from: bases.count - 1, through: start, by: -1) where isVowel(bases[index]) {
-            return index
+        let plain = String(nucleus.map { TelexRules.plain(l[$0]) })
+        switch nucleus.count {
+        case 1:
+            return nucleus.lowerBound
+        case 2:
+            if !parts.final.isEmpty { return nucleus.lowerBound + 1 }
+            if modern, ["oa", "oe", "uy"].contains(plain) { return nucleus.lowerBound + 1 }
+            return nucleus.lowerBound
+        default:
+            if plain.hasPrefix("uye") { return nucleus.lowerBound + 2 }
+            return nucleus.lowerBound + 1
         }
-
-        for index in stride(from: start - 1, through: 0, by: -1) where index >= 0 && isVowel(bases[index]) {
-            return index
-        }
-
-        return nil
     }
 }

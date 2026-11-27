@@ -17,22 +17,20 @@ public enum TelexTone: Character, CaseIterable, Sendable {
         default: return nil
         }
     }
+
+    var tableIndex: Int {
+        switch self {
+        case .sac: 0
+        case .huyen: 1
+        case .hoi: 2
+        case .nga: 3
+        case .nang: 4
+        }
+    }
 }
 
+/// Character-level helpers for Vietnamese letters (lowercase tables, case preserved by callers).
 public enum TelexRules {
-    public static let vowelTransforms: [(pattern: String, replacement: String)] = [
-        ("dd", "đ"),
-        ("uow", "ươ"),
-        ("aw", "ă"),
-        ("aa", "â"),
-        ("ee", "ê"),
-        ("oo", "ô"),
-        ("ow", "ơ"),
-        ("uw", "ư"),
-    ]
-
-    public static let toneOrder: [TelexTone] = [.sac, .huyen, .hoi, .nga, .nang]
-
     public static let baseToneTable: [Character: [Character]] = [
         "a": ["á", "à", "ả", "ã", "ạ"],
         "ă": ["ắ", "ằ", "ẳ", "ẵ", "ặ"],
@@ -48,13 +46,77 @@ public enum TelexRules {
         "y": ["ý", "ỳ", "ỷ", "ỹ", "ỵ"],
     ]
 
-    public static let strippedToneTable: [Character: Character] = {
-        var map: [Character: Character] = [:]
-        for (base, tones) in baseToneTable {
-            for toned in tones {
-                map[toned] = base
+    /// Toned lowercase vowel → (toneless vowel, tone).
+    public static let toneLookup: [Character: (base: Character, tone: TelexTone)] = {
+        var map: [Character: (Character, TelexTone)] = [:]
+        for (base, toned) in baseToneTable {
+            for tone in TelexTone.allCases {
+                map[toned[tone.tableIndex]] = (base, tone)
             }
         }
         return map
     }()
+
+    public static let strippedToneTable: [Character: Character] = toneLookup.mapValues(\.base)
+
+    /// Vowel mark → plain letter (lowercase).
+    static let markStripTable: [Character: Character] = [
+        "ă": "a", "â": "a", "ê": "e", "ô": "o", "ơ": "o", "ư": "u", "đ": "d",
+    ]
+
+    static func lower(_ c: Character) -> Character {
+        Character(c.lowercased())
+    }
+
+    /// Applies `c`'s case to `replacement`.
+    static func matchCase(_ replacement: Character, like c: Character) -> Character {
+        c.isUppercase ? Character(replacement.uppercased()) : replacement
+    }
+
+    /// Lowercase, no tone (keeps â/ơ/… marks).
+    static func toneless(_ c: Character) -> Character {
+        let l = lower(c)
+        return strippedToneTable[l] ?? l
+    }
+
+    /// Lowercase, no tone, no vowel marks: `Ấ` → `a`.
+    static func plain(_ c: Character) -> Character {
+        let t = toneless(c)
+        return markStripTable[t] ?? t
+    }
+
+    static func isVowel(_ c: Character) -> Bool {
+        switch plain(c) {
+        case "a", "e", "i", "o", "u", "y": true
+        default: false
+        }
+    }
+
+    static func toneOf(_ c: Character) -> TelexTone? {
+        toneLookup[lower(c)]?.tone
+    }
+
+    /// `c` (toneless, any case) with `tone` applied.
+    static func applyTone(_ tone: TelexTone, to c: Character) -> Character {
+        let base = toneless(c)
+        guard let toned = baseToneTable[base]?[tone.tableIndex] else { return c }
+        return matchCase(toned, like: c)
+    }
+
+    /// Canonical Telex keys that produce one toneless letter: `ư` → `uw`, `Đ` → `Dd`.
+    static func telexKeys(for c: Character) -> String {
+        let l = lower(c)
+        let keys: String
+        switch l {
+        case "ă": keys = "aw"
+        case "â": keys = "aa"
+        case "ê": keys = "ee"
+        case "ô": keys = "oo"
+        case "ơ": keys = "ow"
+        case "ư": keys = "uw"
+        case "đ": keys = "dd"
+        default: return String(c)
+        }
+        return c.isUppercase ? keys.prefix(1).uppercased() + keys.dropFirst() : keys
+    }
 }

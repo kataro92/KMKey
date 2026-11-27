@@ -7,71 +7,77 @@ public enum TelexKeyResult: Equatable, Sendable {
     case noop
 }
 
+/// Word-level Telex engine: letters compose, anything else commits the word.
 public struct TelexEngine: Sendable {
-    private(set) var buffer: String = ""
+    private var composer: TelexComposer
 
-    public init() {}
-
-    public var isEmpty: Bool { buffer.isEmpty }
-
-    public var displayText: String {
-        TelexTransform.compose(buffer)
+    public init(options: TelexOptions = TelexOptions()) {
+        composer = TelexComposer(options: options)
     }
+
+    public var options: TelexOptions {
+        get { composer.options }
+        set { composer.options = newValue }
+    }
+
+    public var isEmpty: Bool { composer.isEmpty }
+
+    public var displayText: String { composer.display }
 
     public mutating func reset() {
-        buffer = ""
+        composer.reset()
     }
 
+    /// - Parameter character: the typed character, case preserved (`A` for Shift+a).
     public mutating func handle(character: Character) -> TelexKeyResult {
-        if isWordBoundary(character) {
-            if buffer.isEmpty {
+        guard Self.isTelexLetter(character) else {
+            if composer.isEmpty {
                 return .passThrough(text: String(character))
             }
-            let committed = displayText + String(character)
+            let committed = composer.commitText + String(character)
             reset()
             return .commit(text: committed)
         }
 
-        guard isTelexCharacter(character) else {
-            if buffer.isEmpty {
-                return .passThrough(text: String(character))
-            }
-            let committed = displayText + String(character)
-            reset()
-            return .commit(text: committed)
-        }
-
-        buffer.append(character.lowercased())
-        return .composing(display: displayText)
+        composer.process(character)
+        return .composing(display: composer.display)
     }
 
     public mutating func handleBackspace() -> TelexKeyResult {
-        guard !buffer.isEmpty else { return .noop }
-        buffer.removeLast()
-        if buffer.isEmpty {
-            return .composing(display: "")
-        }
-        return .composing(display: displayText)
+        guard !composer.isEmpty else { return .noop }
+        composer.backspace()
+        return .composing(display: composer.display)
     }
 
     public mutating func commitCurrent() -> TelexKeyResult {
-        guard !buffer.isEmpty else { return .noop }
-        let committed = displayText
+        guard !composer.isEmpty else { return .noop }
+        let committed = composer.commitText
         reset()
         return .commit(text: committed)
     }
 
-    private func isTelexCharacter(_ character: Character) -> Bool {
+    static func isTelexLetter(_ character: Character) -> Bool {
         guard let scalar = character.unicodeScalars.first, character.unicodeScalars.count == 1 else {
             return false
         }
         let value = scalar.value
-        if value >= 65 && value <= 90 { return true }
-        if value >= 97 && value <= 122 { return true }
-        return false
+        return (65...90).contains(value) || (97...122).contains(value)
+    }
+}
+
+/// Convenience for tests and tools.
+public enum TelexTransform {
+    /// Screen text after typing `raw` (no commit).
+    public static func compose(_ raw: String, options: TelexOptions = TelexOptions()) -> String {
+        var composer = TelexComposer(options: options)
+        composer.type(raw)
+        return composer.display
     }
 
-    private func isWordBoundary(_ character: Character) -> Bool {
-        character == " " || character == "\n" || character == "\t"
+    /// Text after typing `raw` and ending the word.
+    public static func commit(_ raw: String, options: TelexOptions = TelexOptions()) -> String {
+        var composer = TelexComposer(options: options)
+        composer.type(raw)
+        return composer.commitText
     }
 }

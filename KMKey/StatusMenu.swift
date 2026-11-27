@@ -1,10 +1,11 @@
 import Cocoa
 
 @MainActor
-final class StatusMenuController: NSObject {
+final class StatusMenuController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private var hotkeyManager: HotkeyManager?
     private let toggleItem = NSMenuItem(title: "", action: #selector(toggleKeyboard), keyEquivalent: "")
+    private let excludeItem = NSMenuItem(title: "", action: #selector(toggleExcludeFrontmostApp), keyEquivalent: "")
 
     override init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -13,12 +14,14 @@ final class StatusMenuController: NSObject {
         registerHotkey()
         refreshAppearance()
 
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(refreshAppearance),
-            name: .kmKeyModeDidChange,
-            object: nil
-        )
+        for name in [Notification.Name.kmKeyModeDidChange, .kmKeyFrontmostAppDidChange, .kmKeyExclusionsDidChange] {
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(refreshAppearance),
+                name: name,
+                object: nil
+            )
+        }
 
         DistributedNotificationCenter.default().addObserver(
             self,
@@ -37,6 +40,9 @@ final class StatusMenuController: NSObject {
 
         toggleItem.target = self
         menu.addItem(toggleItem)
+
+        excludeItem.target = self
+        menu.addItem(excludeItem)
 
         menu.addItem(.separator())
 
@@ -58,7 +64,19 @@ final class StatusMenuController: NSObject {
         quitItem.target = self
         menu.addItem(quitItem)
 
+        menu.delegate = self
         statusItem.menu = menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        refreshAppearance()
+    }
+
+    @objc private func toggleExcludeFrontmostApp() {
+        guard let bundleID = FrontmostAppTracker.shared.bundleID,
+              !AppExclusions.isBuiltIn(bundleID) else { return }
+        AppExclusions.toggleUserExclusion(bundleID)
+        refreshAppearance()
     }
 
     private func registerHotkey() {
@@ -88,8 +106,29 @@ final class StatusMenuController: NSObject {
 
     @objc private func refreshAppearance() {
         let isVietnamese = InputModeController.isVietnamese
-        statusItem.button?.title = isVietnamese ? "VI" : "EN"
+        let excluded = FrontmostAppTracker.shared.isExcluded
+        // "VI⏸": Vietnamese mode, but the current app gets raw keys (remote desktop / VM / opted out).
+        statusItem.button?.title = isVietnamese ? (excluded ? "VI⏸" : "VI") : "EN"
         toggleItem.title = isVietnamese ? "🇺🇸 English" : "🇻🇳 Vietnamese"
+
+        let tracker = FrontmostAppTracker.shared
+        if let bundleID = tracker.bundleID {
+            let name = tracker.name ?? bundleID
+            if AppExclusions.isBuiltIn(bundleID) {
+                excludeItem.title = "Off in \(name) (remote / VM — use its own IME)"
+                excludeItem.state = .on
+                excludeItem.isEnabled = false
+                excludeItem.action = nil
+            } else {
+                excludeItem.title = "Turn off in \(name)"
+                excludeItem.state = AppExclusions.userExcluded.contains(bundleID) ? .on : .off
+                excludeItem.isEnabled = true
+                excludeItem.action = #selector(toggleExcludeFrontmostApp)
+            }
+            excludeItem.isHidden = false
+        } else {
+            excludeItem.isHidden = true
+        }
     }
 
     @objc private func openMenuForAutomation() {

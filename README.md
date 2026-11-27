@@ -21,10 +21,14 @@ Developed by **Phạm Huy Đức** ([@kataro92](https://github.com/kataro92)).
 - **Control+Shift** toggles English ↔ Vietnamese (no slow input-source cycling)
 - Menu bar indicator (`EN` / `VI`) with **🇻🇳 Vietnamese** / **🇺🇸 English** toggle
 - **Settings** (`⌘ ,`) — start KMKey at login, About, and GitHub link
-- Free tone marking — `vaix` and `vaxi` both → vãi
-- Correct diphthong tone placement — `vaix` → vãi (not vaĩ)
-- Undo transforms for fast English in VI mode — `ooo` → oo, `nuww` → nuw, `loss` → los
-- Shift-aware casing — hold Shift for all-caps syllables (`TIẾNG`); Shift on the first letter for title case (`Tiếng`)
+- Free marking, Unikey style — tones and marks can be typed anywhere in the word: `vaxi` / `vaix` → vãi, `vietej` → việt, `nguoiwf` → người, `tiesneg` → tiếng
+- Single `w` types ư — `w` → ư, `tw` → tư, `nhwng` → nhưng
+- Correct tone placement that follows the word as you type — `hoaf` → hòa, then `n` → hoàn; optional modern style (hoà, thuỷ)
+- English fallback — words that cannot be Vietnamese stay as typed (`windows`, `class`, `text`, `use`, `pass`, `error`)
+- Undo by repeating a key — `ooo` → oo, `ww` → w, `tesst` → test, `maxx` → max
+- Backspace deletes the last visible letter and keeps the word editable (`việt` ⌫ → việ)
+- Per-character casing — `Vieejt` → Việt, `VIEEJT` → VIỆT, `DDaf` → Đà
+- Remote desktop / VM apps (Windows App, AnyDesk, TeamViewer, VNC, Parallels, …) get raw keys so the remote machine's Unikey works; any app can be turned off from the menu
 - Works in Chrome omnibox, browsers, terminals, and most apps (Accessibility event tap)
 
 ## Requirements
@@ -61,17 +65,28 @@ Requires Xcode 16+ (or Command Line Tools with `xcodegen` and `xcodebuild`).
 | `coongj` | cộng |
 | `hoaf` / `hofa` | hòa |
 | `vaix` / `vaxi` | vãi |
+| `vietej` / `vieejt` | việt |
+| `nguowif` / `nguoiwf` | người |
+| `w` / `tw` / `nhwng` | ư / tư / nhưng |
 | `dd` | đ |
 | `ooo` | oo (undo ô) |
-| `nuww` | nuw (undo ư) |
-| `loss` | los (undo tone) |
+| `ww` | w (undo ư) |
+| `tesst` | test (undo tone) |
+| `loss` / `pass` / `windows` | kept as English |
 | `asz` | a (z clears tone) |
 
-Space and punctuation commit the current syllable.
+Space, Return, Tab and punctuation commit the current word. If the word is not a valid
+Vietnamese syllable (`use` → úe, `two` → tưo) the keys you typed are restored. A few
+English words are also valid Vietnamese spellings (`test` → tét, `tree` → trê, `how` → hơ):
+type the tone key twice (`tesst`) or switch to EN with Control+Shift.
+
+Control+Shift toggles on release, and only when no other key was pressed with it, so
+shortcuts such as Control+Shift+Tab keep working.
 
 ## Menu bar
 
-- Title: `EN` or `VI`
+- Title: `EN`, `VI`, or `VI⏸` when the frontmost app gets raw keys (remote desktop / VM / turned off)
+- **Turn off in <app>** — per-app opt-out for the frontmost app
 - Toggle: **🇻🇳 Vietnamese** / **🇺🇸 English**
 - **Settings…** (`⌘ ,`) — launch at login + About
 - **Quit** (`⌘ Q`)

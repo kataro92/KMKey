@@ -12,6 +12,8 @@
 		2CFFF3241116EE6C565DBA19 /* InputMethodInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5126E949C40B1F84D3C0E6 /* InputMethodInstaller.swift */; };
 		3DE839C9D3CA18661EE28B50 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7C749C9254E03D280A4149C /* HotkeyManager.swift */; };
 		55FF3B46E607BAC12EFEE481 /* KMKeyEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 5A2D561F007409C1A1C77956 /* KMKeyEngine */; };
+		691B977B85EE6370ED187864 /* AppExclusions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8517F24FAB7B2C20541CD65 /* AppExclusions.swift */; };
+		695831621979F71C89D52F11 /* TypingPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89435062D49E83E457EDEF8A /* TypingPreferences.swift */; };
 		7E18714787C2BC9ACEDEC221 /* KMKeyEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 172F7FEFC8A8281515453084 /* KMKeyEngine */; };
 		825600D5196162C4C77D6FDC /* SettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88B3C9395AEEFAECD51C61C7 /* SettingsWindowController.swift */; };
 		9DDEEC0EA5533DDE42A8AA24 /* KMKeyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1D2009BB51BD106B1938B5 /* KMKeyApp.swift */; };
@@ -53,10 +55,12 @@
 		798794DDF21A9D46AA2C890D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		830B4D5C6D3503E045181C0D /* KMKeyEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KMKeyEngine; path = KMKeyEngine; sourceTree = SOURCE_ROOT; };
 		88B3C9395AEEFAECD51C61C7 /* SettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowController.swift; sourceTree = "<group>"; };
+		89435062D49E83E457EDEF8A /* TypingPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TypingPreferences.swift; sourceTree = "<group>"; };
 		9050BD61289926C04A8CD39C /* KMKeyLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyLog.swift; sourceTree = "<group>"; };
 		93AB347BAD03C55E25280755 /* InputModeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputModeController.swift; sourceTree = "<group>"; };
 		A4A5D4EB696D8B308619189F /* KMKeyInputController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KMKeyInputController.swift; sourceTree = "<group>"; };
 		D23BEEA517518A9FA6312F0C /* InputSourceManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSourceManager.swift; sourceTree = "<group>"; };
+		D8517F24FAB7B2C20541CD65 /* AppExclusions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppExclusions.swift; sourceTree = "<group>"; };
 		E7C749C9254E03D280A4149C /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -94,6 +98,7 @@
 		7F6E0B9F5089B6538B5074E1 /* KMKey */ = {
 			isa = PBXGroup;
 			children = (
+				D8517F24FAB7B2C20541CD65 /* AppExclusions.swift */,
 				31E64E03DF1FDDE4608DA85B /* AppIcon.icns */,
 				798794DDF21A9D46AA2C890D /* Assets.xcassets */,
 				E7C749C9254E03D280A4149C /* HotkeyManager.swift */,
@@ -107,6 +112,7 @@
 				88B3C9395AEEFAECD51C61C7 /* SettingsWindowController.swift */,
 				13859C5E79B2D2EA8B8DDCFE /* StatusMenu.swift */,
 				09F852E651DEA539AC691428 /* TelexEventTap.swift */,
+				89435062D49E83E457EDEF8A /* TypingPreferences.swift */,
 			);
 			path = KMKey;
 			sourceTree = "<group>";
@@ -259,6 +265,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				691B977B85EE6370ED187864 /* AppExclusions.swift in Sources */,
 				3DE839C9D3CA18661EE28B50 /* HotkeyManager.swift in Sources */,
 				2CFFF3241116EE6C565DBA19 /* InputMethodInstaller.swift in Sources */,
 				FF33B7065ACE8626BD3058B1 /* InputModeController.swift in Sources */,
@@ -269,6 +276,7 @@
 				825600D5196162C4C77D6FDC /* SettingsWindowController.swift in Sources */,
 				E867E0A1769A3B337A6B35FB /* StatusMenu.swift in Sources */,
 				F8B94597230B56E047FA2D7E /* TelexEventTap.swift in Sources */,
+				695831621979F71C89D52F11 /* TypingPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
